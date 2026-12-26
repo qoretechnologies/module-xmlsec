@@ -22,6 +22,7 @@ find_package(LibXml2 REQUIRED)
 # the module does not call libxslt if libxmlsec was built without it
 if (NOT "${XMLSEC1_OPENSSL_DEFINITIONS}" MATCHES "XMLSEC_NO_XSLT")
     find_package(LibXslt REQUIRED)
+    include_directories(${LIBXSLT_INCLUDE_DIR})
 endif()
 set(CMAKE_PREFIX_PATH "${_xmlsec_saved_prefix_path}")
 

@@ -24,6 +24,6 @@ foreach(name IN LISTS names)
     get_linked_library(linked "${MODULE}" "${name}")
     if (used AND NOT used STREQUAL linked)
         message(FATAL_ERROR "the module is linked to \"${linked}\", but ${XMLSEC_LIBRARY} uses \"${used}\"; set "
-            "CMAKE_PREFIX_PATH to the directory where the XML Security Library and its libraries are installed")
+            "CMAKE_PREFIX_PATH to the directory where this copy of ${name} is installed")
     endif()
 endforeach()

@@ -6,6 +6,7 @@
 
     @section xmlsec_v_1_0_1 xmlsec Module Version 1.0.1
     <b>Bug Fixes:</b>
+    - The module is linked to the libxml2 and libxslt that it uses, the same copies that libxmlsec uses
     - Apply entity and DTD options per document, including background threads, without changing libxml2 parser defaults
     - Free serialization buffers when Qore string allocation throws
     - Fixed memory leak in \c QoreXmlDoc::getString() where XML memory allocated by libxml2

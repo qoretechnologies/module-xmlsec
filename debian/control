@@ -7,6 +7,7 @@ Build-Depends: debhelper-compat (= 13),
                libqore-dev (>= 3.0.0~),
                qore (>= 3.0.0~),
                libxml2-dev,
+               libxslt1-dev,
                libxmlsec1-dev,
                pkgconf,
                qore-xml-module <!nocheck>

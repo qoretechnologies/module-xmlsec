@@ -22,6 +22,7 @@ BuildRequires: make
 BuildRequires: gcc-c++
 BuildRequires: pkgconfig(xmlsec1-openssl)
 BuildRequires: pkgconfig(libxml-2.0)
+BuildRequires: pkgconfig(libxslt)
 BuildRequires: python3
 %if %{with tests}
 BuildRequires: qore-xml-module >= 2.3.0

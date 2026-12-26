@@ -11,8 +11,19 @@ set(PROJECT_VERSION "${VERSION_MAJOR}.${VERSION_MINOR}.${VERSION_PATCH}")
 set(CMAKE_MODULE_PATH ${CMAKE_SOURCE_DIR}/cmake)
 
 find_package(Qore 1.0 REQUIRED)
-find_package(LibXml2 REQUIRED)
 find_package(XMLSec REQUIRED)
+
+# the module calls libxml2 and libxslt itself, for the same documents as libxmlsec, so it must use the same copies of
+# them: they are searched for first where libxmlsec was found (<prefix>/include/xmlsec1)
+set(_xmlsec_saved_prefix_path "${CMAKE_PREFIX_PATH}")
+get_filename_component(_xmlsec_prefix "${XMLSEC1_INCLUDE_DIR}/../.." ABSOLUTE)
+list(INSERT CMAKE_PREFIX_PATH 0 "${_xmlsec_prefix}")
+find_package(LibXml2 REQUIRED)
+# the module does not call libxslt if libxmlsec was built without it
+if (NOT "${XMLSEC1_OPENSSL_DEFINITIONS}" MATCHES "XMLSEC_NO_XSLT")
+    find_package(LibXslt REQUIRED)
+endif()
+set(CMAKE_PREFIX_PATH "${_xmlsec_saved_prefix_path}")
 
 option(QORE_XMLSEC_STRICT_DOCS "Fail XML Security documentation builds on warnings" OFF)
 
@@ -40,7 +51,9 @@ else()
     message(FATAL_ERROR "The compiler ${CMAKE_CXX_COMPILER} has no C++11 support. Please use a different C++ compiler.")
 endif()
 
-set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${XMLSEC_CFLAGS} ${XMLSEC1_OPENSSL_CFLAGS}")
+# the definitions of libxmlsec for the OpenSSL library, with what it was built without (XMLSEC_NO_*); not those of the
+# library without a cryptographic library (XMLSEC1_CFLAGS), which would make the module load one at run time
+set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${XMLSEC1_OPENSSL_CFLAGS}")
 
 if (DEFINED ENV{CXXFLAGS})
    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} $ENV{CXXFLAGS}")
@@ -99,7 +112,21 @@ list(APPEND MODULE_DOX_INPUT
     ${CMAKE_CURRENT_BINARY_DIR}/guide-xmlsec_key_types.dox
     ${CMAKE_CURRENT_BINARY_DIR}/guide-xmlsecreleasenotes.dox
 )
-qore_external_binary_module(${module_name} ${PROJECT_VERSION} "${XMLSEC1_LIBRARIES}" "${XMLSEC1_OPENSSL_LIBRARIES}")
+# libxml2 and libxslt must be linked, as the module calls them: on macOS, a function of a library that is not linked is
+# looked up in all libraries of the process, and the system's own libxml2, of another version, can be found before the
+# right one.  Each library stands before those that it uses itself
+qore_external_binary_module(${module_name} ${PROJECT_VERSION} ${XMLSEC1_OPENSSL_LIBRARIES} ${XMLSEC1_LIBRARIES}
+    ${LIBXSLT_LIBRARIES} ${LIBXML2_LIBRARIES})
+if (APPLE)
+    find_program(OTOOL_EXECUTABLE otool REQUIRED)
+    add_custom_command(TARGET ${module_name} POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" "-DMODULE=$<TARGET_FILE:${module_name}>" "-DXMLSEC_LIBRARY=${XMLSEC1_LIBRARIES}"
+            "-DOTOOL=${OTOOL_EXECUTABLE}" "-DLIBRARIES=libxml2,libxslt"
+            -P "${CMAKE_SOURCE_DIR}/cmake/CheckLinkedLibraries.cmake"
+        COMMENT "Checking that the module uses the same libxml2 and libxslt as libxmlsec"
+        VERBATIM
+    )
+endif()
 #qore_user_modules("${QMOD}")
 install(PROGRAMS ${SCRIPTS} DESTINATION bin)
 

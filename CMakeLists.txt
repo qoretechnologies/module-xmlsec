@@ -105,7 +105,6 @@ foreach(_xmlsec_qpp IN LISTS QPP_SRC)
     get_filename_component(_xmlsec_name "${_xmlsec_qpp}" NAME_WE)
     list(APPEND MODULE_DOX_INPUT "${CMAKE_CURRENT_BINARY_DIR}/${_xmlsec_name}.dox.h")
 endforeach()
-string(REPLACE ";" " " MODULE_DOX_INPUT "${MODULE_DOX_INPUT}")
 
 list(APPEND MODULE_DOX_INPUT
     ${CMAKE_CURRENT_BINARY_DIR}/guide-xmlsec_errors.dox
@@ -146,7 +145,15 @@ qore_config_info()
 if (DOXYGEN_FOUND)
     qore_wrap_dox(QORE_DOX_SRC ${QORE_DOX_TMPL_SRC})
     add_custom_target(QORE_MOD_DOX_FILES DEPENDS ${QORE_DOX_SRC})
-    add_dependencies(docs-module QORE_MOD_DOX_FILES)
+    add_custom_target(XMLSEC_CHECK_DOX_INPUTS
+        COMMAND ${CMAKE_COMMAND}
+            "-DDOX_INPUTS=${MODULE_DOX_INPUT}"
+            -P "${CMAKE_SOURCE_DIR}/cmake/CheckDoxInputs.cmake"
+        COMMENT "Verifying Doxygen input files"
+        VERBATIM
+    )
+    add_dependencies(XMLSEC_CHECK_DOX_INPUTS ${module_name} QORE_MOD_DOX_FILES)
+    add_dependencies(docs-module QORE_MOD_DOX_FILES XMLSEC_CHECK_DOX_INPUTS)
     if (QORE_XMLSEC_STRICT_DOCS)
         file(APPEND "${CMAKE_BINARY_DIR}/Doxyfile" "\nWARN_AS_ERROR = FAIL_ON_WARNINGS\n")
     endif()

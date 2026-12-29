@@ -6,7 +6,11 @@
 
     @section xmlsec_v_1_0_1 xmlsec Module Version 1.0.1
     <b>Bug Fixes:</b>
-    - The module is linked to the libxml2 and libxslt that it uses, the same copies that libxmlsec uses
+    - The module is linked to the libxml2 and libxslt that it uses, the same copies that libxmlsec uses; on
+      macOS the copies libxmlsec actually links are read with \c otool and searched first, so the module matches
+      them when libxmlsec links them from a prefix of their own with files on disk (for example a Homebrew
+      keg-only libxslt) rather than from where its own headers are; the system libxslt, which exists only in the
+      dyld shared cache, is not covered and the build's library-match check then correctly fails
     - Apply entity and DTD options per document, including background threads, without changing libxml2 parser defaults
     - Free serialization buffers when Qore string allocation throws
     - Fixed memory leak in \c QoreXmlDoc::getString() where XML memory allocated by libxml2

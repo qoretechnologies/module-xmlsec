@@ -14,10 +14,50 @@ find_package(Qore 1.0 REQUIRED)
 find_package(XMLSec REQUIRED)
 
 # the module calls libxml2 and libxslt itself, for the same documents as libxmlsec, so it must use the same copies of
-# them: they are searched for first where libxmlsec was found (<prefix>/include/xmlsec1)
+# them (two copies of libxml2 or libxslt in one process have incompatible structures; the same libxml2 is also shared
+# with the xml module in the same process).  On most platforms the copies are searched for first where libxmlsec was
+# found (<prefix>/include/xmlsec1).  On macOS libxmlsec can link copies from a different prefix than its own headers
+# (for example a Homebrew libxmlsec1 that links a keg-only libxslt from that library's own prefix, which the xmlsec1
+# pkg-config flags do not point at), so there we read the copies libxmlsec actually links with otool and search their
+# prefixes first - not pkg-config's first hit.  This covers a linked copy that lives in a prefix of its own with
+# files on disk (a keg-only Homebrew libxslt, a copy in a non-default prefix).  It does not cover the system libxslt
+# (/usr/lib/libxslt.1.dylib): on current macOS that exists only in the dyld shared cache, and although the SDK ships
+# a link stub for it, this approach searches the copy's own prefix (/usr) rather than the SDK, so it is not matched
+# and the post-build CheckLinkedLibraries test correctly still fails there - two libxslt copies on the same
+# documents would be unsafe.
 set(_xmlsec_saved_prefix_path "${CMAKE_PREFIX_PATH}")
 get_filename_component(_xmlsec_prefix "${XMLSEC1_INCLUDE_DIR}/../.." ABSOLUTE)
-list(INSERT CMAKE_PREFIX_PATH 0 "${_xmlsec_prefix}")
+if (APPLE)
+    find_program(OTOOL_EXECUTABLE otool REQUIRED)
+    # sets \a var to the install prefix of the library \a name that libxmlsec is linked to, or to nothing
+    function(_xmlsec_get_linked_prefix var name)
+        execute_process(COMMAND "${OTOOL_EXECUTABLE}" -L "${XMLSEC1_LIBRARIES}"
+            OUTPUT_VARIABLE _out ERROR_VARIABLE _err RESULT_VARIABLE _rc)
+        if (NOT _rc EQUAL 0)
+            message(FATAL_ERROR "cannot read the libraries of ${XMLSEC1_LIBRARIES}: ${_err}")
+        endif()
+        # the first line names the file; each other line starts with white space and an absolute library path
+        if (_out MATCHES "\n[ \t]+([^\n]*/${name}\\.[^/\n]*dylib) \\(")
+            get_filename_component(_dir "${CMAKE_MATCH_1}" DIRECTORY)
+            get_filename_component(_pfx "${_dir}/.." ABSOLUTE)
+            set(${var} "${_pfx}" PARENT_SCOPE)
+        else()
+            set(${var} "" PARENT_SCOPE)
+        endif()
+    endfunction()
+    _xmlsec_get_linked_prefix(_xmlsec_xml2_prefix libxml2)
+    _xmlsec_get_linked_prefix(_xmlsec_xslt_prefix libxslt)
+    # libxmlsec's own prefix is the fallback; the linked copies' prefixes are searched before it (inserted after it)
+    list(INSERT CMAKE_PREFIX_PATH 0 "${_xmlsec_prefix}")
+    if (_xmlsec_xml2_prefix)
+        list(INSERT CMAKE_PREFIX_PATH 0 "${_xmlsec_xml2_prefix}")
+    endif()
+    if (_xmlsec_xslt_prefix)
+        list(INSERT CMAKE_PREFIX_PATH 0 "${_xmlsec_xslt_prefix}")
+    endif()
+else()
+    list(INSERT CMAKE_PREFIX_PATH 0 "${_xmlsec_prefix}")
+endif()
 find_package(LibXml2 REQUIRED)
 # the module does not call libxslt if libxmlsec was built without it
 if (NOT "${XMLSEC1_OPENSSL_DEFINITIONS}" MATCHES "XMLSEC_NO_XSLT")
